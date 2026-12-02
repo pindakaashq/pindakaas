@@ -7,7 +7,7 @@ use std::path::Path;
 fn main() {
 	assert_eq!(
 		include_str!("vendor/cadical/VERSION").trim(),
-		"3.0.1",
+		"3.1.1-dev",
 		"unexpected version of CaDiCaL detected"
 	);
 
@@ -26,6 +26,7 @@ fn main() {
 		"vendor/cadical/src/block.cpp",
 		"vendor/cadical/src/ccadical.cpp",
 		"vendor/cadical/src/checker.cpp",
+		"vendor/cadical/src/citterr.cpp",
 		"vendor/cadical/src/clause.cpp",
 		"vendor/cadical/src/collect.cpp",
 		"vendor/cadical/src/compact.cpp",
@@ -35,6 +36,7 @@ fn main() {
 		"vendor/cadical/src/constrain.cpp",
 		"vendor/cadical/src/contract.cpp",
 		"vendor/cadical/src/cover.cpp",
+		"vendor/cadical/src/ddfw.cpp",
 		"vendor/cadical/src/decide.cpp",
 		"vendor/cadical/src/definition.cpp",
 		"vendor/cadical/src/decompose.cpp",
@@ -45,7 +47,8 @@ fn main() {
 		"vendor/cadical/src/ema.cpp",
 		"vendor/cadical/src/extend.cpp",
 		"vendor/cadical/src/external.cpp",
-		"vendor/cadical/src/external_propagate.cpp",
+		"vendor/cadical/src/extprop.cpp",
+		"vendor/cadical/src/exttoint.cpp",
 		"vendor/cadical/src/factor.cpp",
 		"vendor/cadical/src/file.cpp",
 		"vendor/cadical/src/flags.cpp",
@@ -56,7 +59,6 @@ fn main() {
 		"vendor/cadical/src/idruptracer.cpp",
 		"vendor/cadical/src/instantiate.cpp",
 		"vendor/cadical/src/internal.cpp",
-		"vendor/cadical/src/kitten.c",
 		"vendor/cadical/src/lidruptracer.cpp",
 		"vendor/cadical/src/limit.cpp",
 		"vendor/cadical/src/logging.cpp",
@@ -103,69 +105,53 @@ fn main() {
 		"vendor/cadical/src/version.cpp",
 		"vendor/cadical/src/vivify.cpp",
 		"vendor/cadical/src/walk.cpp",
-		"vendor/cadical/src/walk_full_occs.cpp",
 		"vendor/cadical/src/warmup.cpp",
 		"vendor/cadical/src/watch.cpp",
 	];
 
+	// The defines that the C and the C++ sources share.
+	let configure = |build: &mut cc::Build| {
+		let _ = build
+			.include("vendor/cadical/src")
+			.define("NBUILD", None)
+			.define("NUNLOCKED", None);
+
+		// The API trace costs a counter and a branch in every call, so it is
+		// only compiled on request.
+		if !cfg!(feature = "api-trace") {
+			let _ = build.define("NTRACING", None);
+		}
+
+		if cfg!(feature = "tracing") {
+			let _ = build.define("LOGGING", None);
+		} else {
+			let _ = build.define("QUIET", None);
+		}
+
+		if std::env::var("PROFILE").as_deref() != Ok("debug") {
+			let _ = build.define("NDEBUG", None);
+		}
+	};
+
+	// CaDiCaL's "citten" is C that is not valid C++, so it is compiled by the
+	// C compiler.
+	let mut citten = cc::Build::new();
+	configure(&mut citten);
+	let citten = citten
+		// Old GCC versions use C89 by default.
+		.flag_if_supported("-std=gnu99")
+		.file("vendor/cadical/src/citten.c")
+		.compile_intermediates();
+
 	let mut build = cc::Build::new();
-	let _ = build
-		.cpp(true)
-		.include("vendor/cadical/src")
-		.flag_if_supported("-std=c++11")
-		.define("NBUILD", None)
-		.define("NCLOSEFROM", None)
-		.define("NTRACING", None)
-		.define("NUNLOCKED", None);
-
-	if cfg!(feature = "tracing") {
-		let _ = build.define("LOGGING", None);
-	} else {
-		let _ = build.define("QUIET", None);
-	}
-
-	// WORKAROUND: Some "kitten_" functions are defined in CaDiCaL and Kissat.
-	// We rename them here to avoid linking conflicts.
-	const KITTEN_FNS: &[&str] = &[
-		"kitten_assume",
-		"kitten_binary",
-		"kitten_clause",
-		"kitten_clause_with_id_and_exception",
-		"kitten_clear",
-		"kitten_compute_clausal_core",
-		"kitten_failed",
-		"kitten_fixed",
-		"kitten_flip_literal",
-		"kitten_flip_phases",
-		"kitten_no_ticks_limit",
-		"kitten_randomize_phases",
-		"kitten_release",
-		"kitten_set_ticks_limit",
-		"kitten_shrink_to_clausal_core",
-		"kitten_shuffle_clauses",
-		"kitten_solve",
-		"kitten_status",
-		"kitten_track_antecedents",
-		"kitten_traverse_core_clauses",
-		"kitten_traverse_core_ids",
-		"kitten_unit",
-		"kitten_value",
-		"completely_backtrack_to_root_level",
-		"new_learned_klause",
-	];
-	for f in KITTEN_FNS {
-		let _ = build.define(f, format!("cadical_mangled_{f}").as_str());
-	}
-
-	if std::env::var("PROFILE").as_deref() != Ok("debug") {
-		let _ = build.define("NDEBUG", None);
-	}
+	configure(&mut build);
+	let _ = build.cpp(true).flag_if_supported("-std=c++11");
 
 	if build.get_compiler().is_like_msvc() {
 		let _ = build.include(Path::new("vendor/cadical/contrib/msvc"));
 	}
 
-	let _ = build.files(src);
+	let _ = build.files(src).objects(citten);
 
 	build.compile("cadical");
 }

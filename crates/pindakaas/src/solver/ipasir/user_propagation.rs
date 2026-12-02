@@ -10,11 +10,12 @@ use std::{
 	fmt,
 	marker::PhantomData,
 	num::NonZeroI32,
+	ptr,
 	rc::Rc,
 	slice,
 };
 
-use pindakaas_cadical::{CExternalPropagator, CFixedAssignmentListener};
+use pindakaas_cadical::CExternalPropagator;
 
 use crate::{
 	solver::{
@@ -31,12 +32,18 @@ use crate::{
 	Lit, Var,
 };
 
+/// Callback that notifies a listener, given as a data pointer, of a fixed
+/// literal.
+pub(crate) type FixedAssignmentCallback = unsafe extern "C" fn(data: *mut c_void, lit: i32);
+
 pub(crate) trait IpasirFixedAssignmentMethods {
-	const IPASIR_CONNECT_FIXED_ASSIGNMENT_LISTENER: unsafe extern "C" fn(
+	/// Connects the given callback, with its data pointer, as the listener for
+	/// fixed assignments; `None` disconnects the listener.
+	const IPASIR_SET_FIXED_ASSIGNMENT_LISTENER: unsafe extern "C" fn(
 		slv: *mut c_void,
-		listener: CFixedAssignmentListener,
+		data: *mut c_void,
+		cb: Option<FixedAssignmentCallback>,
 	);
-	const IPASIR_DISCONNECT_FIXED_ASSIGNMENT_LISTENER: unsafe extern "C" fn(slv: *mut c_void);
 }
 
 #[derive(Default)]
@@ -84,13 +91,13 @@ pub(crate) trait IpasirPropagatorStorage {
 	/// any).
 	fn reset_propagator(&mut self);
 
-	/// Stores a new persistent listener in the storage, returning the
-	/// [`CFixedAssignmentListener`] that can be passed to the solver's C
-	/// methods to register the listener.
+	/// Stores a new persistent listener in the storage, returning the data
+	/// pointer and the callback that can be passed to the solver's C methods
+	/// to register the listener.
 	fn set_persistent_listener<L: PersistentAssignmentListener + 'static>(
 		&mut self,
 		listener: Rc<RefCell<L>>,
-	) -> CFixedAssignmentListener;
+	) -> (*mut c_void, FixedAssignmentCallback);
 
 	/// Stores a new propagator in the storage, returning the
 	/// [`CExternalPropagator`] that can be passed to the solver's C methods to
@@ -209,13 +216,14 @@ where
 	) {
 		self.disconnect_persistent_assignment_listener();
 
-		let c_listener = self.ipasir_store_mut().set_persistent_listener(listener);
+		let (data, cb) = self.ipasir_store_mut().set_persistent_listener(listener);
 
 		// SAFETY: Valid solver pointer; backend honours IPASIR-UP.
 		unsafe {
-			Self::IPASIR_CONNECT_FIXED_ASSIGNMENT_LISTENER(
+			Self::IPASIR_SET_FIXED_ASSIGNMENT_LISTENER(
 				self.ipasir_store_mut().solver_ptr(),
-				c_listener,
+				data,
+				Some(cb),
 			);
 		}
 	}
@@ -224,7 +232,11 @@ where
 		if self.ipasir_store().has_persistent_assignment_listener() {
 			// SAFETY: Valid solver pointer; backend honours IPASIR-UP.
 			unsafe {
-				Self::IPASIR_DISCONNECT_FIXED_ASSIGNMENT_LISTENER(self.ipasir_store().solver_ptr());
+				Self::IPASIR_SET_FIXED_ASSIGNMENT_LISTENER(
+					self.ipasir_store().solver_ptr(),
+					ptr::null_mut(),
+					None,
+				);
 			}
 			self.ipasir_store_mut().reset_persistent_listener();
 		}
@@ -563,7 +575,7 @@ where
 	fn set_persistent_listener<L: PersistentAssignmentListener + 'static>(
 		&mut self,
 		listener: Rc<RefCell<L>>,
-	) -> CFixedAssignmentListener {
+	) -> (*mut c_void, FixedAssignmentCallback) {
 		self.store
 			.propagator
 			.some_mut()
@@ -577,10 +589,10 @@ where
 				.unwrap(),
 		);
 
-		CFixedAssignmentListener {
-			data: listener_ptr as *mut c_void,
-			notify_fixed_assignment: Self::notify_persistent_assignment::<L>,
-		}
+		(
+			listener_ptr as *mut c_void,
+			Self::notify_persistent_assignment::<L>,
+		)
 	}
 
 	fn set_propagator<P: PropagatorConfig + 'static>(

@@ -43,6 +43,7 @@ harness = false
 
 [features]
 cadical = ["pindakaas-cadical"]
+cadical-api-trace = ["cadical", "pindakaas-cadical/api-trace"]
 default = ["cadical"]
 external-propagation = ["cadical"]
 intel-sat = ["pindakaas-intel-sat"]

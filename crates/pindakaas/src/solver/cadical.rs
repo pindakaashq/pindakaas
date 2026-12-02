@@ -25,12 +25,16 @@ use pindakaas_cadical::{
 use pindakaas_cadical::{
 	ccadical_add_observed_var, ccadical_connect_external_propagator, ccadical_copy_with_propagator,
 	ccadical_disconnect_external_propagator, ccadical_force_backtrack, ccadical_is_decision,
-	ccadical_remove_observed_var, ccadical_reset_observed_vars, CExternalPropagator,
+	ccadical_remove_observed_var, ccadical_reset_observed_vars, ccadical_set_fixed_listener,
+	CExternalPropagator,
 };
 
 #[cfg(feature = "external-propagation")]
 use crate::solver::{
-	ipasir::user_propagation::{IpasirPropagatorStorage, IpasirUserPropagationMethods},
+	ipasir::user_propagation::{
+		FixedAssignmentCallback, IpasirFixedAssignmentMethods, IpasirPropagatorStorage,
+		IpasirUserPropagationMethods,
+	},
 	propagation::PropagatorConfig,
 };
 use crate::{
@@ -294,7 +298,13 @@ impl Cadical {
 		let name = CString::new(name).unwrap();
 		// SAFETY: Pointer known to be non-null, we assume that Cadical Option
 		// API handles non-existing options gracefully.
-		unsafe { ccadical_limit(self.ipasir_store().solver_ptr(), name.as_ptr(), value) }
+		unsafe {
+			ccadical_limit(
+				self.ipasir_store().solver_ptr(),
+				name.as_ptr(),
+				i64::from(value),
+			);
+		}
 	}
 
 	/// Set a CaDiCaL option.
@@ -419,6 +429,15 @@ impl From<&Cnf> for Cadical {
 impl IpasirAssumptionMethods for Cadical {
 	const IPASIR_ASSUME: unsafe extern "C" fn(*mut c_void, i32) = ccadical_assume;
 	const IPASIR_FAILED: unsafe extern "C" fn(*mut c_void, i32) -> c_int = ccadical_failed;
+}
+
+#[cfg(feature = "external-propagation")]
+impl IpasirFixedAssignmentMethods for Cadical {
+	const IPASIR_SET_FIXED_ASSIGNMENT_LISTENER: unsafe extern "C" fn(
+		slv: *mut c_void,
+		data: *mut c_void,
+		cb: Option<FixedAssignmentCallback>,
+	) = ccadical_set_fixed_listener;
 }
 
 impl IpasirLearnCallbackMethod for Cadical {
@@ -832,6 +851,50 @@ mod tests {
 
 	#[cfg(feature = "external-propagation")]
 	#[test]
+	fn persistent_assignment_listener() {
+		use std::{cell::RefCell, rc::Rc};
+
+		use crate::{
+			solver::propagation::{PersistentAssignmentListener, PersistentAssignmentNotifier},
+			ClauseDatabase, Lit,
+		};
+
+		#[derive(Default)]
+		struct Recorder {
+			fixed: Vec<Lit>,
+		}
+		impl PersistentAssignmentListener for Recorder {
+			fn notify_persistent_assignment(&mut self, lit: Lit) {
+				self.fixed.push(lit);
+			}
+		}
+
+		let mut slv = Cadical::default();
+		let (a, b, c) = slv.new_lits();
+		let listener = Rc::new(RefCell::new(Recorder::default()));
+		slv.connect_persistent_assignment_listener(Rc::clone(&listener));
+		assert_eq!(Rc::strong_count(&listener), 2);
+
+		// The unit clause fixes `a`, and unit propagation then fixes `!b`.
+		slv.add_clause([a]).unwrap();
+		slv.add_clause([!a, !b]).unwrap();
+		assert!(matches!(slv.solve(), SolveResult::Satisfied(_)));
+		let mut fixed = listener.borrow().fixed.clone();
+		fixed.sort();
+		let mut expected = vec![a, !b];
+		expected.sort();
+		assert_eq!(fixed, expected);
+
+		// A disconnected listener is released and no longer notified.
+		slv.disconnect_persistent_assignment_listener();
+		assert_eq!(Rc::strong_count(&listener), 1);
+		slv.add_clause([c]).unwrap();
+		assert!(matches!(slv.solve(), SolveResult::Satisfied(_)));
+		assert_eq!(listener.borrow().fixed.len(), 2);
+	}
+
+	#[cfg(feature = "external-propagation")]
+	#[test]
 	fn shallow_clone_with_propagator_observes() {
 		use std::{cell::RefCell, collections::HashSet, rc::Rc};
 
@@ -1076,6 +1139,117 @@ mod tests {
 		assert_eq!(Rc::strong_count(&p), 2);
 		drop(slv);
 		assert_eq!(Rc::strong_count(&p), 1);
+	}
+
+	#[cfg(feature = "external-propagation")]
+	#[test]
+	fn user_propagator_accepts_and_declares_variable() {
+		use std::{cell::RefCell, rc::Rc};
+
+		use crate::{
+			solver::propagation::{
+				ExternalPropagation, Propagator, PropagatorConfig, Solution, SolvingActions,
+			},
+			ClauseDatabase, Lit,
+		};
+
+		// Accepts every solution, but declares a literal during the first
+		// check. The solver must assign that literal before it reports a
+		// solution, which takes a second check.
+		#[derive(Default)]
+		struct Lazy {
+			fresh: Option<Lit>,
+			checks: usize,
+		}
+		impl Propagator for Lazy {
+			fn check_solution(
+				&mut self,
+				slv: &mut dyn SolvingActions,
+				_model: Solution<'_>,
+			) -> bool {
+				self.checks += 1;
+				if self.fresh.is_none() {
+					self.fresh = Some(slv.new_observed_lit());
+				}
+				true
+			}
+		}
+		impl PropagatorConfig for Lazy {
+			const CHECK_ONLY: bool = true;
+		}
+
+		let mut slv = Cadical::default();
+		let a = slv.new_var();
+		let p = Rc::new(RefCell::new(Lazy::default()));
+		slv.connect_propagator(Rc::clone(&p));
+		slv.add_observed_var(a);
+		slv.add_clause([Lit::from(a)]).unwrap();
+
+		assert!(matches!(slv.solve(), SolveResult::Satisfied(_)));
+		assert!(p.borrow().fresh.is_some());
+		assert_eq!(p.borrow().checks, 2);
+	}
+
+	#[cfg(feature = "external-propagation")]
+	#[test]
+	fn user_propagator_declares_variable_in_check() {
+		use std::{cell::RefCell, rc::Rc};
+
+		use crate::{
+			solver::propagation::{
+				ClauseBuilder, ClausePersistence, ExternalPropagation, Propagator,
+				PropagatorConfig, Solution, SolvingActions,
+			},
+			ClauseDatabase, Lit,
+		};
+
+		// Rejects the first solution, and then requires a literal that it
+		// declares while the solver waits for the verdict.
+		#[derive(Default)]
+		struct Lazy {
+			fresh: Option<Lit>,
+			pending: Option<Lit>,
+		}
+		impl Propagator for Lazy {
+			fn check_solution(
+				&mut self,
+				slv: &mut dyn SolvingActions,
+				_model: Solution<'_>,
+			) -> bool {
+				if self.fresh.is_some() {
+					return true;
+				}
+				let lit = slv.new_observed_lit();
+				self.fresh = Some(lit);
+				self.pending = Some(lit);
+				false
+			}
+			fn provide_clause(
+				&mut self,
+				_slv: &mut dyn SolvingActions,
+				mut clause: ClauseBuilder<'_>,
+			) -> Option<ClausePersistence> {
+				clause.extend([self.pending.take()?]);
+				Some(ClausePersistence::Irredundant)
+			}
+		}
+		impl PropagatorConfig for Lazy {
+			const CHECK_ONLY: bool = true;
+		}
+
+		let mut slv = Cadical::default();
+		let a = slv.new_var();
+		let p = Rc::new(RefCell::new(Lazy::default()));
+		slv.connect_propagator(Rc::clone(&p));
+		slv.add_observed_var(a);
+		slv.add_clause([Lit::from(a)]).unwrap();
+
+		let SolveResult::Satisfied(sol) = slv.solve() else {
+			panic!("the formula is satisfiable")
+		};
+		let fresh = p.borrow().fresh.expect("the solution was checked");
+		assert!(sol.value(a.into()));
+		assert!(sol.value(fresh));
 	}
 
 	#[cfg(feature = "external-propagation")]

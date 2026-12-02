@@ -47,16 +47,6 @@ pub struct CExternalPropagator {
 
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-/// Type used to represent a fixed listener for the IPASIR-UP interface.
-pub struct CFixedAssignmentListener {
-	/// Data pointer for the fixed listener.
-	pub data: *mut c_void,
-	/// Callback to notify the fixed listener of a fixed assignment.
-	pub notify_fixed_assignment: unsafe extern "C" fn(data: *mut c_void, lit: c_int),
-}
-
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
 /// Type used to represent a tracer for the proof tracer interface.
 pub struct CTracer {
 	/// Data pointer for the tracer.
@@ -152,9 +142,6 @@ extern "C" {
 	/// C binding to the IPASIR-UP `connect_external_propagator` function.
 	pub fn ccadical_connect_external_propagator(slv: *mut CCaDiCaL, prop: CExternalPropagator);
 
-	/// C binding to the IPASIR-UP `connect_fixed_listener` function.
-	pub fn ccadical_connect_fixed_listener(slv: *mut CCaDiCaL, listener: CFixedAssignmentListener);
-
 	// Proof Tracer API
 	/// C binding for the `connect_proof_tracer` function.
 	pub fn ccadical_connect_proof_tracer(
@@ -182,8 +169,6 @@ extern "C" {
 	pub fn ccadical_declare_one_more_variable(slv: *mut CCaDiCaL) -> i32;
 	/// C binding to the IPASIR-UP `disconnect_external_propagator` function.
 	pub fn ccadical_disconnect_external_propagator(slv: *mut CCaDiCaL);
-	/// C binding to the IPASIR-UP `disconnect_fixed_listener` function.
-	pub fn ccadical_disconnect_fixed_listener(slv: *mut CCaDiCaL);
 	/// C binding for the `disconnect_proof_tracer` function.
 	pub fn ccadical_disconnect_proof_tracer(slv: *mut CCaDiCaL, tracer_data: *mut c_void) -> bool;
 	/// CaDiCaL implementation of `ipasir_failed`.
@@ -205,7 +190,7 @@ extern "C" {
 	/// C binding to the IPASIR-UP `is_decision` function.
 	pub fn ccadical_is_decision(slv: *mut CCaDiCaL, lit: i32) -> bool;
 	/// C binding for the `limit` function.
-	pub fn ccadical_limit(slv: *mut CCaDiCaL, name: *const c_char, limit: c_int);
+	pub fn ccadical_limit(slv: *mut CCaDiCaL, name: *const c_char, limit: i64);
 	/// C binding for the `melt` function.
 	pub fn ccadical_melt(slv: *mut CCaDiCaL, lit: i32);
 	/// C binding for the `phase` function.
@@ -218,6 +203,15 @@ extern "C" {
 	pub fn ccadical_remove_observed_var(slv: *mut CCaDiCaL, var: i32);
 	/// C binding to the IPASIR-UP `reset_observed_vars` function.
 	pub fn ccadical_reset_observed_vars(slv: *mut CCaDiCaL);
+	/// C binding for the `set_fixed_listener` function.
+	///
+	/// The callback is called for every literal that becomes fixed. Passing
+	/// `None` disconnects the listener.
+	pub fn ccadical_set_fixed_listener(
+		slv: *mut CCaDiCaL,
+		data: *mut c_void,
+		cb: Option<unsafe extern "C" fn(*mut c_void, c_int)>,
+	);
 	/// CaDiCaL implementation of `ipasir_set_learn`.
 	pub fn ccadical_set_learn(
 		slv: *mut CCaDiCaL,

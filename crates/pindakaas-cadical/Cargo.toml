@@ -26,6 +26,9 @@ repository.workspace = true
 cc = { workspace = true }
 
 [features]
+# Compile CaDiCaL's API trace, which is written to the file named by the
+# `CADICAL_API_TRACE` environment variable.
+api-trace = []
 tracing = []
 
 [lints]
