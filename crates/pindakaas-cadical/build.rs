@@ -2,8 +2,6 @@
 //! is responsible for compiling the CaDiCaL SAT solver using a C++ compiler and
 //! linking it to the crate.
 
-use std::path::Path;
-
 fn main() {
 	assert_eq!(
 		include_str!("vendor/cadical/VERSION").trim(),
@@ -147,11 +145,13 @@ fn main() {
 	configure(&mut build);
 	let _ = build.cpp(true).flag_if_supported("-std=c++11");
 
-	if build.get_compiler().is_like_msvc() {
-		let _ = build.include(Path::new("vendor/cadical/contrib/msvc"));
-	}
-
 	let _ = build.files(src).objects(citten);
 
 	build.compile("cadical");
+
+	// CaDiCaL sets `_WIN32_WINNT` to Vista, so `GetProcessMemoryInfo` comes
+	// from `psapi` instead of `kernel32`.
+	if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+		println!("cargo:rustc-link-lib=psapi");
+	}
 }
