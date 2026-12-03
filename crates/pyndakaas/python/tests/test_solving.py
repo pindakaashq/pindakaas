@@ -51,6 +51,22 @@ def test_kissat():
         assert vx != vy
 
 
+def test_minisat():
+    slv = pindakaas.solver.MiniSat()
+    x, y = slv.new_vars(2)
+    slv.add_clause([x, y])
+    slv.add_clause([~x, ~y])
+    with slv.solve() as result:
+        assert result.status == pindakaas.solver.Status.SATISFIED
+        vx, vy = result.value(x), result.value(y)
+        assert vx is not None
+        assert vy is not None
+        assert vx != vy
+    with slv.solve(assumptions=[x, y]) as result:
+        assert result.status == pindakaas.solver.Status.UNSATISFIABLE
+        assert result.failed(x) or result.failed(y)
+
+
 def test_issue_159():
     slv = pindakaas.solver.CaDiCaL()
     assert len(slv.new_vars(1)) == 1

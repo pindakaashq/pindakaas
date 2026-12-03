@@ -208,6 +208,7 @@ dependencies = [
  "pindakaas-cadical",
  "pindakaas-intel-sat",
  "pindakaas-kissat",
+ "pindakaas-minisat",
  "rangelist",
  "rustc-hash",
  "traced_test",
@@ -231,6 +232,13 @@ dependencies = [
 [[package]]
 name = "pindakaas-kissat"
 version = "0.2.4"
+dependencies = [
+ "cc",
+]
+
+[[package]]
+name = "pindakaas-minisat"
+version = "0.1.0"
 dependencies = [
  "cc",
 ]

@@ -90,7 +90,7 @@ Pindakaas is **not** a modelling library: users are expected to know what they a
 - `crates/pindakaas` is the library: `lib.rs` (core traits, `Cnf`, and the crate documentation), `decision/` (`Lit`, `BoolVal`, `IntVar`), `constraint/` (one module per constraint, re-exporting the encoders that take it), `encoder/` (one module per encoding), and `solver/` (feature-gated solver interfaces).
 - `crates/pyndakaas` is the Python package.
   It mirrors the Rust API, so a public Rust change needs the matching change there, including its tables of which encoder takes which constraint.
-- `crates/pindakaas-{cadical,kissat,intel-sat}` vendor solvers as git submodules (`git submodule update --init`).
+- `crates/pindakaas-{cadical,kissat,intel-sat,minisat}` vendor solvers as git submodules (`git submodule update --init`).
   A local solver change is a `[PATCH]`-prefixed commit in the submodule, never a `.patch` file.
 
 ### From constraint to clauses

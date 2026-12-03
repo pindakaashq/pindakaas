@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `pindakaas.solver.MiniSat`, the MiniSat SAT solver.
 - Type stubs for the compiled module, and a `py.typed` marker.
 - Wheels for free-threaded CPython 3.14.
 - `IntVar` supports subtraction from the left, as in `5 - x`.

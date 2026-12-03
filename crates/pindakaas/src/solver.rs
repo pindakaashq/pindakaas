@@ -13,6 +13,8 @@ pub(crate) mod ipasir;
 pub mod kissat;
 #[cfg(feature = "libloading")]
 pub mod libloading;
+#[cfg(feature = "minisat")]
+pub mod minisat;
 #[cfg(feature = "external-propagation")]
 pub mod propagation;
 

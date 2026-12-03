@@ -9,3 +9,7 @@
 	path = crates/pindakaas-kissat/vendor/kissat
 	url = https://github.com/pindakaashq/kissat.git
 	branch = track/pindakaas
+[submodule "crates/pindakaas-minisat/vendor/minisat"]
+	path = crates/pindakaas-minisat/vendor/minisat
+	url = https://github.com/pindakaashq/minisat.git
+	branch = track/pindakaas

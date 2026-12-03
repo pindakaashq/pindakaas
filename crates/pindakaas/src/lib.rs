@@ -34,8 +34,8 @@
 //! ```
 //!
 //! Solver backends are feature-gated. CaDiCaL is enabled by default; Kissat,
-//! Intel SAT, and runtime-loaded IPASIR libraries are available through
-//! their corresponding features.
+//! MiniSat, Intel SAT, and runtime-loaded IPASIR libraries are available
+//! through their corresponding features.
 //!
 //! # Propositional formulas
 //!

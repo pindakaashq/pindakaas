@@ -1737,8 +1737,8 @@ mod pindakaas {
 		use itertools::Itertools;
 		use pindakaas::{
 			solver::{
-				cadical::Cadical, kissat::Kissat, Assumptions, FailedAssumptions, SolveResult,
-				Solver, TermSignal, TerminateCallback,
+				cadical::Cadical, kissat::Kissat, minisat::Minisat, Assumptions, FailedAssumptions,
+				SolveResult, Solver, TermSignal, TerminateCallback,
 			},
 			BoolVal as BaseBoolVal, ClauseDatabase, ClauseDatabaseTools, Lit as BaseLit, Valuation,
 		};
@@ -1772,6 +1772,13 @@ mod pindakaas {
 
 		#[pyclass(unsendable)]
 		struct KissatResult(SolverResultImpl<KissatInner, Kissat>);
+
+		#[pyclass(unsendable)]
+		#[derive(Debug)]
+		struct MiniSatInner(SolverImpl<Minisat>);
+
+		#[pyclass(unsendable)]
+		struct MiniSatResult(SolverResultImpl<MiniSatInner, Minisat>);
 
 		#[derive(Debug)]
 		struct SolverImpl<S> {
@@ -1914,6 +1921,52 @@ mod pindakaas {
 				Ok(Py::new(
 					py,
 					KissatResult(SolverResultImpl::from_solver(slf.clone_ref(py), solver)),
+				)?)
+			}
+		}
+
+		#[pymethods]
+		impl MiniSatInner {
+			fn add_clause(&mut self, clause: Bound<'_, PyIterator>) -> Result {
+				self.0.add_clause(clause)
+			}
+
+			fn add_encoding(
+				&mut self,
+				con: ConstraintArg,
+				enc: Option<Encoder>,
+				options: Bound<'_, PyDict>,
+			) -> Result {
+				self.0.add_encoding(con, enc, options)
+			}
+
+			#[new]
+			fn new() -> Self {
+				Self(SolverImpl::default())
+			}
+
+			fn new_var_range(&mut self, num_vars: usize) -> PyResult<VarRange> {
+				self.0.new_var_range(num_vars)
+			}
+
+			fn set_time_limit(&mut self, limit: Option<Duration>) -> Result {
+				self.0.set_time_limit(limit)
+			}
+
+			fn solve_assuming(
+				slf: Py<Self>,
+				py: Python<'_>,
+				assumptions: Vec<Lit>,
+			) -> Result<Py<MiniSatResult>> {
+				let mut inner = slf.bind(py).borrow_mut();
+				let solver = inner.0.take()?;
+				Ok(Py::new(
+					py,
+					MiniSatResult(SolverResultImpl::from_assumptions_solver(
+						slf.clone_ref(py),
+						solver,
+						&assumptions,
+					)),
 				)?)
 			}
 		}
@@ -2102,5 +2155,7 @@ mod pindakaas {
 		py_solver_result!(CaDiCaLResult, CaDiCaLInner, Cadical);
 
 		py_solver_result!(KissatResult, KissatInner, Kissat);
+
+		py_solver_result!(MiniSatResult, MiniSatInner, Minisat);
 	}
 }

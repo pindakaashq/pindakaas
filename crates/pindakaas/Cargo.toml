@@ -29,6 +29,7 @@ tracing = { workspace = true, optional = true }
 pindakaas-cadical = { version = "0.4.2", path = "../pindakaas-cadical", optional = true }
 pindakaas-intel-sat = { version = "0.2.2", path = "../pindakaas-intel-sat", optional = true }
 pindakaas-kissat = { version = "0.2.4", path = "../pindakaas-kissat", optional = true }
+pindakaas-minisat = { version = "0.1.0", path = "../pindakaas-minisat", optional = true }
 
 [dev-dependencies]
 divan = "0.1.21"
@@ -48,6 +49,7 @@ default = ["cadical"]
 external-propagation = ["cadical"]
 intel-sat = ["pindakaas-intel-sat"]
 kissat = ["pindakaas-kissat"]
+minisat = ["pindakaas-minisat"]
 
 [lints]
 workspace = true

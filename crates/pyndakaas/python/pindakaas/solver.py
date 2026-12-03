@@ -162,3 +162,35 @@ class Kissat(Solver):
 
     def new_var_range(self, n: int):
         return self._inner.new_var_range(n)
+
+
+class MiniSat(Solver):
+    """The `MiniSat <https://github.com/niklasso/minisat>`_ SAT solver."""
+
+    _inner: _native.MiniSatInner
+
+    def __init__(self):
+        """A fresh solver with no clauses."""
+        self._inner = _native.MiniSatInner()
+
+    def _set_time_limit(self, limit: Optional[timedelta]):
+        return self._inner.set_time_limit(limit)
+
+    @contextmanager
+    def _solve_assuming(self, assumptions: Iterable[Lit]) -> Iterator[Result]:
+        with self._inner.solve_assuming(list(assumptions)) as result:
+            yield result
+
+    def add_clause(self, clause: Iterable[Lit]):
+        return self._inner.add_clause(iter(clause))
+
+    def add_encoding(
+        self,
+        constraint: Constraint,
+        encoder: Optional[Encoder] = None,
+        **options,
+    ):
+        return self._inner.add_encoding(constraint, encoder, options)
+
+    def new_var_range(self, n: int):
+        return self._inner.new_var_range(n)

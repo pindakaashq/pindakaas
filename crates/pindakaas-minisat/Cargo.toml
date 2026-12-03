@@ -1,0 +1,29 @@
+[package]
+name = "pindakaas-minisat"
+description = "build of the MiniSat SAT solver with IPASIR-UP for the pindakaas crate"
+version = "0.1.0"
+license = "MIT"
+
+build = "build.rs"
+links = "minisat"
+include = [
+	"build.rs",
+	"src/*",
+	"vendor/minisat/LICENSE",
+	"vendor/minisat/minisat/*.{cc,h}",
+	"vendor/minisat/minisat/core/*.{cc,h}",
+	"vendor/minisat/minisat/mtl/*.h",
+	"vendor/minisat/minisat/utils/*.{cc,h}",
+]
+
+authors.workspace = true
+edition.workspace = true
+categories.workspace = true
+keywords.workspace = true
+repository.workspace = true
+
+[build-dependencies]
+cc = { workspace = true }
+
+[lints]
+workspace = true

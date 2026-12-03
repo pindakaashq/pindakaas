@@ -4,6 +4,7 @@ members = [
 	"crates/pindakaas-cadical",
 	"crates/pindakaas-intel-sat",
 	"crates/pindakaas-kissat",
+	"crates/pindakaas-minisat",
 	"crates/pyndakaas",
 	"crates/traced_test",
 ]
