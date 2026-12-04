@@ -416,13 +416,15 @@ impl<
 			vars: vars as *mut c_void,
 			_methods: PhantomData,
 		};
-		match store
+		// The borrow must end before `force_backtrack`, which calls
+		// `notify_backtrack` on the same propagator.
+		let decision = store
 			.propagator
 			.as_ref()
 			.unwrap()
 			.borrow_propagator_mut::<P>()
-			.decide(&mut slv)
-		{
+			.decide(&mut slv);
+		match decision {
 			SearchDecision::Assign(lit) => lit.0.into(),
 			SearchDecision::Backtrack(level) => {
 				// SAFETY: Valid solver pointer; backend honours IPASIR-UP.
