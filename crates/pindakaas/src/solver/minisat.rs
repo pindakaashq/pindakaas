@@ -548,6 +548,11 @@ mod tests {
 			}
 			assert!(matches!(slv.solve(), SolveResult::Satisfied(_)));
 			assert!(p.borrow().trail.lits.contains(&!Lit::from(vars[0])));
+			// The propagator keeps the full assignment until the next solve, as
+			// in CaDiCaL, which then notifies the backtrack before new
+			// assignments.
+			assert_eq!(p.borrow().trail.lits.len(), vars.len());
+			assert!(matches!(slv.solve(), SolveResult::Satisfied(_)));
 		}
 
 		#[test]
