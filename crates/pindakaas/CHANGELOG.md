@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0](https://github.com/pindakaashq/pindakaas/compare/pindakaas-v0.6.1...pindakaas-v0.7.0) - 2026-12-08
+
+### Added
+
+- add the MiniSat solver with IPASIR-UP support
+- update CaDiCaL to 3.1.0
+- [**breaking**] replace encode_implied with an Implied constraint wrapper
+- [**breaking**] return the clauses and counts of an aggregation instead of adding them
+- [**breaking**] make every IntVar handle an affine view of its variable
+
+### Fixed
+
+- update the MiniSat fork
+- release the propagator before forcing a backtrack in decide
+
 ### Added
 
 - `solver::minisat::Minisat`, behind the `minisat` feature: MiniSat with the IPASIR-UP extension of Chenqi Hao, which supports assumptions, callbacks, external propagation, and persistent assignment listeners.
