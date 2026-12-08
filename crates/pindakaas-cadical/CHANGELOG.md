@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0](https://github.com/pindakaashq/pindakaas/compare/pindakaas-cadical-v0.4.2...pindakaas-cadical-v0.5.0) - 2026-12-08
+
+### Added
+
+- update CaDiCaL to 3.1.0
+
+### Fixed
+
+- *(cadical)* build CaDiCaL with assertions on 32-bit MSVC
+- *(cadical)* build CaDiCaL with MSVC without a replacement unistd.h
+
+### Other
+
+- *(pyndakaas)* update pyo3 to 0.30.1 and ship type stubs
+
 ## [0.4.2](https://github.com/pindakaashq/pindakaas/compare/pindakaas-cadical-v0.4.1...pindakaas-cadical-v0.4.2) - 2026-10-19
 
 ### Changed
