@@ -1,0 +1,35 @@
+name: Check Nix Flake
+
+on:
+  push:
+    branches:
+      - "develop"
+    paths:
+      - "flake.nix"
+      - "flake.lock"
+      - ".github/workflows/nix.yml"
+  pull_request:
+    paths:
+      - "flake.nix"
+      - "flake.lock"
+      - ".github/workflows/nix.yml"
+  workflow_dispatch:
+
+jobs:
+  check:
+    # One runner per system in `flake.nix`.
+    strategy:
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - name: Check the flake
+        run: nix flake check
+      - name: Check the formatting of the flake
+        run: nix fmt -- --check flake.nix
+      # Builds the development shell, and checks that its pinned nightly
+      # rustfmt and rust-item-sort agree with the Check Format workflow.
+      - name: Check Rust formatting in the development shell
+        run: nix develop --command bash -c "cargo fmt --all --check && cargo item-sort --check"
