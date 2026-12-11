@@ -6,7 +6,7 @@
 
 use std::{
 	fmt,
-	io::{stderr, BufWriter, Stderr, Write},
+	io::{self, BufWriter, Write},
 	sync::{
 		atomic::{AtomicU64, Ordering},
 		Arc, Mutex,
@@ -24,6 +24,11 @@ use tracing::{
 };
 
 use crate::{helpers::subscript_number, Lit};
+
+/// Standard error written through `eprint!`, which the test harness captures,
+/// unlike a write to `stderr()`.
+#[derive(Debug)]
+struct CapturedStderr;
 
 #[derive(Debug)]
 enum EventKind {
@@ -43,7 +48,7 @@ struct EventVisitor {
 #[derive(Debug)]
 /// A guard that flushes buffered trace output on drop.
 pub struct FlushGuard {
-	out: Arc<Mutex<BufWriter<Stderr>>>,
+	out: Arc<Mutex<BufWriter<CapturedStderr>>>,
 }
 
 enum RecordedEvent {
@@ -67,7 +72,7 @@ pub struct Tracer {
 	lit_names: Mutex<rustc_hash::FxHashMap<String, String>>,
 	next_span_id: AtomicU64,
 	stack: Mutex<Vec<SpanVisitor>>,
-	out: Arc<Mutex<BufWriter<Stderr>>>,
+	out: Arc<Mutex<BufWriter<CapturedStderr>>>,
 }
 
 fn create_var_name(var: &str, prepend: &str) -> String {
@@ -88,6 +93,18 @@ pub(crate) fn subscripted_name(name: &str, sub: usize) -> String {
 
 pub(crate) fn trace_print_lit(l: &Lit) -> String {
 	format!("{}{{{:?}}}", if l.is_negated() { "¬" } else { "" }, l.var())
+}
+
+impl Write for CapturedStderr {
+	fn flush(&mut self) -> io::Result<()> {
+		Ok(())
+	}
+
+	fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+		// `BufWriter` passes whole writes, and each one is a `str`.
+		eprint!("{}", String::from_utf8_lossy(buf));
+		Ok(buf.len())
+	}
 }
 
 impl EventVisitor {
@@ -210,7 +227,7 @@ impl Tracer {
 	/// Creates a new `Tracer` instance with a `FlushGuard` that will flush the
 	/// `Tracer`'s writers when it is dropped.
 	pub fn new() -> (Self, FlushGuard) {
-		let writer = BufWriter::new(stderr());
+		let writer = BufWriter::new(CapturedStderr);
 		let tracer = Self {
 			next_span_id: 1.into(),
 			lit_names: Default::default(),
