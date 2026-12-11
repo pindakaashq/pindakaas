@@ -1,5 +1,5 @@
 {
-  description = "Pindakaas: encode constraints into CNF";
+  description = "A Rust library to transform integer and pseudo Boolean constraints into conjunctive normal form";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
