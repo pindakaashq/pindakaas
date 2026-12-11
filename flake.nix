@@ -81,6 +81,10 @@
               python
             ];
 
+            # The solvers build without optimization in debug, where `_FORTIFY_SOURCE` warns for every
+            # C and C++ file.
+            hardeningDisable = [ "fortify" ];
+
             # `maturin develop` installs into a virtual environment; its `pytest` must run the venv's
             # interpreter to see that install.
             shellHook = ''
