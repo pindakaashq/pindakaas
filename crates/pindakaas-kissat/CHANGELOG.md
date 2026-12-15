@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Update Kissat to version 4.0.5.
+
 ## [0.2.4](https://github.com/pindakaashq/pindakaas/compare/pindakaas-kissat-v0.2.3...pindakaas-kissat-v0.2.4) - 2026-10-19
 
 ### Changed

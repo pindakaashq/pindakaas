@@ -6,7 +6,7 @@ use std::{path::Path, process::Command};
 
 fn main() {
 	let version = include_str!("vendor/kissat/VERSION").trim();
-	assert_eq!(version, "4.0.4", "unexpected version of Kissat detected");
+	assert_eq!(version, "4.0.5", "unexpected version of Kissat detected");
 
 	println!("cargo:rerun-if-changed=vendor/kissat");
 

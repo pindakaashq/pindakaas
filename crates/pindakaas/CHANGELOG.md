@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [**breaking**] `IntVar::from_binary_encoding`, `IntVar::from_direct_encoding`, and `IntVar::from_order_encoding` no longer take a database argument and return an unwrapped `IntVar`.
 - `TseitinEncoder` adds the condition of an implication or if-then-else only to the clauses that state its consequence, not to the clauses that define its sub-formulas.
 - `IntTernaryEncoder` compares the bits of `x + y` with those of `z` where it gives `x + y ≤ z` to the ripple-carry adder, rather than adding a slack `x + y + s = z` with a second adder, which takes about half the clauses.
+- Update Kissat to version 4.0.5.
 
 ### Fixed
 
