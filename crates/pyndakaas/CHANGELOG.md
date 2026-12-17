@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0](https://github.com/pindakaashq/pindakaas/compare/pyndakaas-v0.6.1...pyndakaas-v0.7.0) - 2026-12-17
+
 ### Added
 
 - `pindakaas.solver.MiniSat`, the MiniSat SAT solver.
@@ -19,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - [**breaking**] Arithmetic of an `IntVar` with an integer gives an `IntVar`, a view of the same variable.
 - [**breaking**] `add_encoding` no longer takes `conditions`: use `implied_by`. For a conjunction of conditions, imply by a fresh literal `r` and add the clause `¬p ∨ ¬q ∨ r`.
+- Update CaDiCaL to version 3.1.1.
+- Update Kissat to version 4.0.5.
 - Update pyo3 from 0.29.0 to 0.30.1.
 
 ### Fixed

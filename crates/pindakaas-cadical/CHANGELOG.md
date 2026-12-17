@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0](https://github.com/pindakaashq/pindakaas/compare/pindakaas-cadical-v0.4.2...pindakaas-cadical-v0.5.0) - 2026-12-17
+
+### Added
+
+- The `api-trace` feature compiles the API trace of CaDiCaL, which it writes to the file named by the `CADICAL_API_TRACE` environment variable.
+- `ccadical_set_fixed_listener`, which connects a fixed assignment listener as a data pointer and a callback, or disconnects it when given `None`.
+
+### Changed
+
+- Update CaDiCaL to version 3.1.1.
+- [**breaking**] `CFixedAssignmentListener`, `ccadical_connect_fixed_listener`, and `ccadical_disconnect_fixed_listener` are removed: use `ccadical_set_fixed_listener`.
+- [**breaking**] `ccadical_limit` takes the limit as an `i64`.
+
+### Fixed
+
+- CaDiCaL counts leading zeros correctly with MSVC on CPUs without the LZCNT instruction.
+
 ## [0.4.2](https://github.com/pindakaashq/pindakaas/compare/pindakaas-cadical-v0.4.1...pindakaas-cadical-v0.4.2) - 2026-10-19
 
 ### Changed

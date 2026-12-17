@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0](https://github.com/pindakaashq/pindakaas/compare/pindakaas-v0.6.1...pindakaas-v0.7.0) - 2026-12-17
+
 ### Added
 
 - `solver::minisat::Minisat`, behind the `minisat` feature: MiniSat with the IPASIR-UP extension of Chenqi Hao, which supports assumptions, callbacks, external propagation, and persistent assignment listeners.
@@ -16,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Implied`, the constraint `r → C`, made with `Linear::implied_by` and encoded by `LinearEncoder`. Every linear and at-most-one encoder encodes the normalized forms implied by a literal, and adds `¬r` only to the clauses that state the constraint.
 - `Formula::implied_by` gives the formula `r → f`.
 - `NormalizedIntLinear` implements `TryFrom<&Count>`, which fails where the bound is below zero.
+- `Cadical` implements `PersistentAssignmentNotifier`, behind the `external-propagation` feature.
+- The `cadical-api-trace` feature compiles the API trace of CaDiCaL, which it writes to the file named by the `CADICAL_API_TRACE` environment variable.
 
 ### Changed
 
@@ -29,11 +33,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [**breaking**] `IntVar::from_binary_encoding`, `IntVar::from_direct_encoding`, and `IntVar::from_order_encoding` no longer take a database argument and return an unwrapped `IntVar`.
 - `TseitinEncoder` adds the condition of an implication or if-then-else only to the clauses that state its consequence, not to the clauses that define its sub-formulas.
 - `IntTernaryEncoder` compares the bits of `x + y` with those of `z` where it gives `x + y ≤ z` to the ripple-carry adder, rather than adding a slack `x + y + s = z` with a second adder, which takes about half the clauses.
+- Update CaDiCaL to version 3.1.1.
 - Update Kissat to version 4.0.5.
 
 ### Fixed
 
 - An implied linear constraint no longer adds the condition to the clauses that define an `IntVar` encoding, nor narrows a domain under it. Either could remove solutions of other constraints over the same variables where the condition is false.
+- A propagator whose `decide` returns `SearchDecision::Backtrack` no longer panics in `Cadical`, which notifies the same propagator of the backtrack.
 
 ## [0.6.1](https://github.com/pindakaashq/pindakaas/compare/pindakaas-v0.6.0...pindakaas-v0.6.1) - 2026-10-19
 
