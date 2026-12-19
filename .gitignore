@@ -19,3 +19,7 @@ sdist/
 /crates/pyndakaas/target
 /crates/pyndakaas/docs/build
 /crates/pyndakaas/Cargo.lock
+
+# Nix and direnv
+/.direnv
+/result
