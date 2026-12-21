@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Update CaDiCaL to version 3.1.1.
 - Update Kissat to version 4.0.5.
 - Update pyo3 from 0.29.0 to 0.30.1.
+- `+`, `-`, and `*` on a `LinExp` take constant time, so `sum` over `n` terms takes linear rather than quadratic time.
 
 ### Fixed
 

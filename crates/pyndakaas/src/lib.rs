@@ -63,6 +63,7 @@ mod pindakaas {
 		cell::RefCell,
 		fmt::{self, Display},
 		num::NonZeroI32,
+		rc::Rc,
 	};
 
 	use itertools::Itertools;
@@ -238,7 +239,20 @@ mod pindakaas {
 	///
 	/// Using operators `<`, `<=`, `==`, `>=`, and `>` with a `int` right hand
 	/// side, the expression can be turned into a :class:`BoolLinCon`.
-	struct LinExp(BaseBoolLinExp);
+	///
+	/// Internally the pieces that were added up, in a buffer that expressions
+	/// extending this one may share: adding to the newest expression on a
+	/// buffer appends to it in place, so that `+` takes constant time and
+	/// Python's `sum` stays linear. The pieces are summed into the Rust
+	/// `LinExp` when the expression is compared into a constraint.
+	struct LinExp {
+		/// The pieces, of which the first `len` belong to this expression.
+		pieces: Rc<RefCell<Vec<BaseBoolLinExp>>>,
+		len: usize,
+		/// Multiplier of the sum of the pieces, so that `*` and `-` never
+		/// change shared pieces.
+		mult: i64,
+	}
 
 	#[pyclass(frozen, from_py_object)]
 	#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -362,11 +376,11 @@ mod pindakaas {
 	impl BoolLinArg {
 		fn as_bool_lin_exp(&self) -> LinExp {
 			match self {
-				&BoolLinArg::Bool(b) => LinExp(b.into()),
+				&BoolLinArg::Bool(b) => LinExp::leaf(b.into()),
 				BoolLinArg::BoolLin(exp) => exp.clone(),
-				&BoolLinArg::Int(i) => LinExp(i.into()),
-				BoolLinArg::IntVar(x) => LinExp(x.0.clone().into()),
-				&BoolLinArg::Lit(l) => LinExp(l.0.into()),
+				&BoolLinArg::Int(i) => LinExp::leaf(i.into()),
+				BoolLinArg::IntVar(x) => LinExp::leaf(x.0.clone().into()),
+				&BoolLinArg::Lit(l) => LinExp::leaf(l.0.into()),
 			}
 		}
 	}
@@ -828,7 +842,7 @@ mod pindakaas {
 
 	impl IntVar {
 		fn as_bool_lin_exp(&self) -> LinExp {
-			LinExp(self.0.clone().into())
+			LinExp::leaf(self.0.clone().into())
 		}
 	}
 
@@ -1336,6 +1350,48 @@ mod pindakaas {
 		}
 	}
 
+	impl LinExp {
+		/// The Rust expression, with the terms in the order they were added.
+		fn flatten(&self) -> BaseBoolLinExp {
+			let mut acc = BaseBoolLinExp::default();
+			for piece in &self.pieces.borrow()[..self.len] {
+				acc += piece.clone();
+			}
+			if self.mult != 1 {
+				acc *= self.mult;
+			}
+			acc
+		}
+
+		/// The expression of a single piece.
+		fn leaf(exp: BaseBoolLinExp) -> Self {
+			Self {
+				pieces: Rc::new(RefCell::new(vec![exp])),
+				len: 1,
+				mult: 1,
+			}
+		}
+
+		/// Add `piece` to this expression.
+		///
+		/// Appends to the shared buffer when no other expression has extended
+		/// it past this one; otherwise this expression gets a buffer of its
+		/// own.
+		fn push(&mut self, piece: BaseBoolLinExp) {
+			if self.mult != 1 {
+				*self = Self::leaf(self.flatten());
+			}
+			if self.pieces.borrow().len() == self.len {
+				self.pieces.borrow_mut().push(piece);
+			} else {
+				let mut own = self.pieces.borrow()[..self.len].to_vec();
+				own.push(piece);
+				self.pieces = Rc::new(RefCell::new(own));
+			}
+			self.len += 1;
+		}
+	}
+
 	#[pymethods]
 	impl LinExp {
 		fn __add__(&self, other: BoolLinArg) -> Self {
@@ -1346,7 +1402,7 @@ mod pindakaas {
 
 		fn __eq__(&self, other: i64) -> BoolLinCon {
 			BoolLinCon(BaseBoolLinCon::new(
-				self.0.clone(),
+				self.flatten(),
 				Comparator::Equal,
 				other,
 			))
@@ -1354,7 +1410,7 @@ mod pindakaas {
 
 		fn __ge__(&self, other: i64) -> BoolLinCon {
 			BoolLinCon(BaseBoolLinCon::new(
-				self.0.clone(),
+				self.flatten(),
 				Comparator::GreaterEq,
 				other,
 			))
@@ -1365,20 +1421,20 @@ mod pindakaas {
 		}
 
 		fn __iadd__(&mut self, other: BoolLinArg) {
-			self.0 += other.as_bool_lin_exp().0;
+			self.push(other.as_bool_lin_exp().flatten());
 		}
 
 		fn __imul__(&mut self, other: i64) {
-			self.0 *= other;
+			self.mult *= other;
 		}
 
 		fn __isub__(&mut self, other: BoolLinArg) {
-			self.0 -= other.as_bool_lin_exp().0;
+			self.push(-other.as_bool_lin_exp().flatten());
 		}
 
 		fn __le__(&self, other: i64) -> BoolLinCon {
 			BoolLinCon(BaseBoolLinCon::new(
-				self.0.clone(),
+				self.flatten(),
 				Comparator::LessEq,
 				other,
 			))
@@ -1395,7 +1451,9 @@ mod pindakaas {
 		}
 
 		fn __neg__(&self) -> Self {
-			Self(-self.0.clone())
+			let mut res = self.clone();
+			res.mult = -res.mult;
+			res
 		}
 
 		fn __radd__(&self, other: BoolLinArg) -> Self {
@@ -1407,7 +1465,7 @@ mod pindakaas {
 		}
 
 		fn __str__(&self) -> String {
-			self.0.to_string()
+			self.flatten().to_string()
 		}
 
 		fn __sub__(&self, other: BoolLinArg) -> Self {
@@ -1419,7 +1477,7 @@ mod pindakaas {
 
 	impl Lit {
 		fn as_bool_lin_exp(&self) -> LinExp {
-			LinExp(self.0.into())
+			LinExp::leaf(self.0.into())
 		}
 
 		fn as_formula(&self) -> BaseFormula<BaseBoolVal> {
