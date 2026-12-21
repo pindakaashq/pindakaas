@@ -35,6 +35,28 @@ def test_bool_lin_ops():
     assert str(2 * f) == "2*x₁ + 2*x₂", "__rmul__ incorrect"
 
 
+def test_bool_lin_shared_subexpressions():
+    f = pindakaas.CNF()
+    x, y, z = f.new_vars(3)
+    e = x + 2 * y
+    g = e + z
+    assert str(e) == "x₁ + 2*x₂", "__add__ changed its left operand"
+    assert str(g) == "x₁ + 2*x₂ + x₃"
+    assert str((e - z) * 3) == "3*x₁ + 6*x₂ + -3*x₃"
+    assert str(-(e + g)) == "-x₁ + -2*x₂ + -x₁ + -2*x₂ + -x₃"
+
+
+def test_bool_lin_long_sum():
+    # `sum` adds one term at a time, so the expression is as deep as it is
+    # long: building, comparing, and dropping it must stay iterative.
+    f = pindakaas.CNF()
+    n = 200_000
+    xs = list(f.new_vars(n))
+    c = sum(xs) >= 1
+    assert str(c).startswith("x₁ + x₂ + x₃ + ")
+    del c, xs
+
+
 def test_formula_ops():
     f = pindakaas.CNF()
     x, y, z = f.new_vars(3)

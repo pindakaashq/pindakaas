@@ -63,6 +63,7 @@ mod pindakaas {
 		cell::RefCell,
 		fmt::{self, Display},
 		num::NonZeroI32,
+		rc::Rc,
 	};
 
 	use itertools::Itertools;
@@ -238,7 +239,33 @@ mod pindakaas {
 	///
 	/// Using operators `<`, `<=`, `==`, `>=`, and `>` with a `int` right hand
 	/// side, the expression can be turned into a :class:`BoolLinCon`.
-	struct LinExp(BaseBoolLinExp);
+	///
+	/// Internally a shared, immutable tree of the sums and multiplications
+	/// that built it, so that `+` and `*` take constant time and Python's
+	/// `sum` stays linear. The tree is flattened once into the Rust `LinExp`
+	/// when it is compared into a constraint.
+	struct LinExp(Rc<LinNode>);
+
+	#[derive(Debug)]
+	/// A node of the expression tree of :class:`LinExp`. A wrapper around
+	/// [`LinNodeKind`] so that its `Drop` can still move the children out.
+	struct LinNode(LinNodeKind);
+
+	#[derive(Debug)]
+	enum LinNodeKind {
+		/// An expression built directly.
+		Leaf(BaseBoolLinExp),
+		/// The sum of two expressions, left first.
+		Add(Rc<LinNode>, Rc<LinNode>),
+		/// An expression multiplied by a constant.
+		Scale(Rc<LinNode>, i64),
+	}
+
+	impl LinNode {
+		fn new(kind: LinNodeKind) -> Rc<Self> {
+			Rc::new(Self(kind))
+		}
+	}
 
 	#[pyclass(frozen, from_py_object)]
 	#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -362,11 +389,11 @@ mod pindakaas {
 	impl BoolLinArg {
 		fn as_bool_lin_exp(&self) -> LinExp {
 			match self {
-				&BoolLinArg::Bool(b) => LinExp(b.into()),
+				&BoolLinArg::Bool(b) => LinExp::leaf(b.into()),
 				BoolLinArg::BoolLin(exp) => exp.clone(),
-				&BoolLinArg::Int(i) => LinExp(i.into()),
-				BoolLinArg::IntVar(x) => LinExp(x.0.clone().into()),
-				&BoolLinArg::Lit(l) => LinExp(l.0.into()),
+				&BoolLinArg::Int(i) => LinExp::leaf(i.into()),
+				BoolLinArg::IntVar(x) => LinExp::leaf(x.0.clone().into()),
+				&BoolLinArg::Lit(l) => LinExp::leaf(l.0.into()),
 			}
 		}
 	}
@@ -828,7 +855,7 @@ mod pindakaas {
 
 	impl IntVar {
 		fn as_bool_lin_exp(&self) -> LinExp {
-			LinExp(self.0.clone().into())
+			LinExp::leaf(self.0.clone().into())
 		}
 	}
 
@@ -1336,6 +1363,64 @@ mod pindakaas {
 		}
 	}
 
+	impl LinExp {
+		/// An expression that is a leaf of the tree.
+		fn leaf(exp: BaseBoolLinExp) -> Self {
+			Self(LinNode::new(LinNodeKind::Leaf(exp)))
+		}
+
+		/// The Rust expression the tree stands for, with the terms in the
+		/// order they were added.
+		///
+		/// Iterative, since `sum` builds a tree as deep as it has terms.
+		fn flatten(&self) -> BaseBoolLinExp {
+			let mut acc = BaseBoolLinExp::default();
+			let mut stack: Vec<(&LinNode, i64)> = vec![(&self.0, 1)];
+			while let Some((node, mult)) = stack.pop() {
+				match &node.0 {
+					LinNodeKind::Leaf(exp) => {
+						let mut exp = exp.clone();
+						if mult != 1 {
+							exp *= mult;
+						}
+						acc += exp;
+					}
+					LinNodeKind::Add(left, right) => {
+						stack.push((right, mult));
+						stack.push((left, mult));
+					}
+					LinNodeKind::Scale(inner, k) => stack.push((inner, mult * k)),
+				}
+			}
+			acc
+		}
+	}
+
+	impl Drop for LinNode {
+		/// Drop the subtrees iteratively, since the recursive default
+		/// overflows the stack on the deep trees that `sum` builds.
+		fn drop(&mut self) {
+			fn take_children(node: &mut LinNode, stack: &mut Vec<Rc<LinNode>>) {
+				match std::mem::replace(&mut node.0, LinNodeKind::Leaf(BaseBoolLinExp::default())) {
+					LinNodeKind::Leaf(_) => {}
+					LinNodeKind::Add(left, right) => {
+						stack.push(left);
+						stack.push(right);
+					}
+					LinNodeKind::Scale(inner, _) => stack.push(inner),
+				}
+			}
+			let mut stack = Vec::new();
+			take_children(self, &mut stack);
+			while let Some(rc) = stack.pop() {
+				// A subtree still shared with another expression stays.
+				if let Ok(mut node) = Rc::try_unwrap(rc) {
+					take_children(&mut node, &mut stack);
+				}
+			}
+		}
+	}
+
 	#[pymethods]
 	impl LinExp {
 		fn __add__(&self, other: BoolLinArg) -> Self {
@@ -1346,7 +1431,7 @@ mod pindakaas {
 
 		fn __eq__(&self, other: i64) -> BoolLinCon {
 			BoolLinCon(BaseBoolLinCon::new(
-				self.0.clone(),
+				self.flatten(),
 				Comparator::Equal,
 				other,
 			))
@@ -1354,7 +1439,7 @@ mod pindakaas {
 
 		fn __ge__(&self, other: i64) -> BoolLinCon {
 			BoolLinCon(BaseBoolLinCon::new(
-				self.0.clone(),
+				self.flatten(),
 				Comparator::GreaterEq,
 				other,
 			))
@@ -1365,20 +1450,24 @@ mod pindakaas {
 		}
 
 		fn __iadd__(&mut self, other: BoolLinArg) {
-			self.0 += other.as_bool_lin_exp().0;
+			self.0 = LinNode::new(LinNodeKind::Add(
+				Rc::clone(&self.0),
+				other.as_bool_lin_exp().0,
+			));
 		}
 
 		fn __imul__(&mut self, other: i64) {
-			self.0 *= other;
+			self.0 = LinNode::new(LinNodeKind::Scale(Rc::clone(&self.0), other));
 		}
 
 		fn __isub__(&mut self, other: BoolLinArg) {
-			self.0 -= other.as_bool_lin_exp().0;
+			let neg = LinNode::new(LinNodeKind::Scale(other.as_bool_lin_exp().0, -1));
+			self.0 = LinNode::new(LinNodeKind::Add(Rc::clone(&self.0), neg));
 		}
 
 		fn __le__(&self, other: i64) -> BoolLinCon {
 			BoolLinCon(BaseBoolLinCon::new(
-				self.0.clone(),
+				self.flatten(),
 				Comparator::LessEq,
 				other,
 			))
@@ -1395,7 +1484,7 @@ mod pindakaas {
 		}
 
 		fn __neg__(&self) -> Self {
-			Self(-self.0.clone())
+			Self(LinNode::new(LinNodeKind::Scale(Rc::clone(&self.0), -1)))
 		}
 
 		fn __radd__(&self, other: BoolLinArg) -> Self {
@@ -1407,7 +1496,7 @@ mod pindakaas {
 		}
 
 		fn __str__(&self) -> String {
-			self.0.to_string()
+			self.flatten().to_string()
 		}
 
 		fn __sub__(&self, other: BoolLinArg) -> Self {
@@ -1419,7 +1508,7 @@ mod pindakaas {
 
 	impl Lit {
 		fn as_bool_lin_exp(&self) -> LinExp {
-			LinExp(self.0.into())
+			LinExp::leaf(self.0.into())
 		}
 
 		fn as_formula(&self) -> BaseFormula<BaseBoolVal> {

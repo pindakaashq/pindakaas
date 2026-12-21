@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [**breaking**] Arithmetic of an `IntVar` with an integer gives an `IntVar`, a view of the same variable.
 - [**breaking**] `add_encoding` no longer takes `conditions`: use `implied_by`. For a conjunction of conditions, imply by a fresh literal `r` and add the clause `¬p ∨ ¬q ∨ r`.
 - Update pyo3 from 0.29.0 to 0.30.1.
+- `+`, `-`, and `*` on a `LinExp` take constant time, so `sum` over `n` terms takes linear rather than quadratic time.
 
 ### Fixed
 
