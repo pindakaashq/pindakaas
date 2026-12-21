@@ -1351,15 +1351,6 @@ mod pindakaas {
 	}
 
 	impl LinExp {
-		/// The expression of a single piece.
-		fn leaf(exp: BaseBoolLinExp) -> Self {
-			Self {
-				pieces: Rc::new(RefCell::new(vec![exp])),
-				len: 1,
-				mult: 1,
-			}
-		}
-
 		/// The Rust expression, with the terms in the order they were added.
 		fn flatten(&self) -> BaseBoolLinExp {
 			let mut acc = BaseBoolLinExp::default();
@@ -1370,6 +1361,15 @@ mod pindakaas {
 				acc *= self.mult;
 			}
 			acc
+		}
+
+		/// The expression of a single piece.
+		fn leaf(exp: BaseBoolLinExp) -> Self {
+			Self {
+				pieces: Rc::new(RefCell::new(vec![exp])),
+				len: 1,
+				mult: 1,
+			}
 		}
 
 		/// Add `piece` to this expression.
