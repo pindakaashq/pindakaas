@@ -44,6 +44,13 @@ def test_bool_lin_shared_subexpressions():
     assert str(g) == "x₁ + 2*x₂ + x₃"
     assert str((e - z) * 3) == "3*x₁ + 6*x₂ + -3*x₃"
     assert str(-(e + g)) == "-x₁ + -2*x₂ + -x₁ + -2*x₂ + -x₃"
+    # two extensions of the same expression do not see each other
+    h1 = e + z
+    h2 = e + 3
+    h1 += y
+    assert str(h1) == "x₁ + 2*x₂ + x₃ + x₂"
+    assert str(h2) == "x₁ + 2*x₂ + 3"
+    assert str(e) == "x₁ + 2*x₂"
 
 
 def test_bool_lin_long_sum():

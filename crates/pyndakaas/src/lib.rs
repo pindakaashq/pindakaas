@@ -240,31 +240,18 @@ mod pindakaas {
 	/// Using operators `<`, `<=`, `==`, `>=`, and `>` with a `int` right hand
 	/// side, the expression can be turned into a :class:`BoolLinCon`.
 	///
-	/// Internally a shared, immutable tree of the sums and multiplications
-	/// that built it, so that `+` and `*` take constant time and Python's
-	/// `sum` stays linear. The tree is flattened once into the Rust `LinExp`
-	/// when it is compared into a constraint.
-	struct LinExp(Rc<LinNode>);
-
-	#[derive(Debug)]
-	/// A node of the expression tree of :class:`LinExp`. A wrapper around
-	/// [`LinNodeKind`] so that its `Drop` can still move the children out.
-	struct LinNode(LinNodeKind);
-
-	#[derive(Debug)]
-	enum LinNodeKind {
-		/// An expression built directly.
-		Leaf(BaseBoolLinExp),
-		/// The sum of two expressions, left first.
-		Add(Rc<LinNode>, Rc<LinNode>),
-		/// An expression multiplied by a constant.
-		Scale(Rc<LinNode>, i64),
-	}
-
-	impl LinNode {
-		fn new(kind: LinNodeKind) -> Rc<Self> {
-			Rc::new(Self(kind))
-		}
+	/// Internally the pieces that were added up, in a buffer that expressions
+	/// extending this one may share: adding to the newest expression on a
+	/// buffer appends to it in place, so that `+` takes constant time and
+	/// Python's `sum` stays linear. The pieces are summed into the Rust
+	/// `LinExp` when the expression is compared into a constraint.
+	struct LinExp {
+		/// The pieces, of which the first `len` belong to this expression.
+		pieces: Rc<RefCell<Vec<BaseBoolLinExp>>>,
+		len: usize,
+		/// Multiplier of the sum of the pieces, so that `*` and `-` never
+		/// change shared pieces.
+		mult: i64,
 	}
 
 	#[pyclass(frozen, from_py_object)]
@@ -1364,60 +1351,44 @@ mod pindakaas {
 	}
 
 	impl LinExp {
-		/// An expression that is a leaf of the tree.
+		/// The expression of a single piece.
 		fn leaf(exp: BaseBoolLinExp) -> Self {
-			Self(LinNode::new(LinNodeKind::Leaf(exp)))
+			Self {
+				pieces: Rc::new(RefCell::new(vec![exp])),
+				len: 1,
+				mult: 1,
+			}
 		}
 
-		/// The Rust expression the tree stands for, with the terms in the
-		/// order they were added.
-		///
-		/// Iterative, since `sum` builds a tree as deep as it has terms.
+		/// The Rust expression, with the terms in the order they were added.
 		fn flatten(&self) -> BaseBoolLinExp {
 			let mut acc = BaseBoolLinExp::default();
-			let mut stack: Vec<(&LinNode, i64)> = vec![(&self.0, 1)];
-			while let Some((node, mult)) = stack.pop() {
-				match &node.0 {
-					LinNodeKind::Leaf(exp) => {
-						let mut exp = exp.clone();
-						if mult != 1 {
-							exp *= mult;
-						}
-						acc += exp;
-					}
-					LinNodeKind::Add(left, right) => {
-						stack.push((right, mult));
-						stack.push((left, mult));
-					}
-					LinNodeKind::Scale(inner, k) => stack.push((inner, mult * k)),
-				}
+			for piece in &self.pieces.borrow()[..self.len] {
+				acc += piece.clone();
+			}
+			if self.mult != 1 {
+				acc *= self.mult;
 			}
 			acc
 		}
-	}
 
-	impl Drop for LinNode {
-		/// Drop the subtrees iteratively, since the recursive default
-		/// overflows the stack on the deep trees that `sum` builds.
-		fn drop(&mut self) {
-			fn take_children(node: &mut LinNode, stack: &mut Vec<Rc<LinNode>>) {
-				match std::mem::replace(&mut node.0, LinNodeKind::Leaf(BaseBoolLinExp::default())) {
-					LinNodeKind::Leaf(_) => {}
-					LinNodeKind::Add(left, right) => {
-						stack.push(left);
-						stack.push(right);
-					}
-					LinNodeKind::Scale(inner, _) => stack.push(inner),
-				}
+		/// Add `piece` to this expression.
+		///
+		/// Appends to the shared buffer when no other expression has extended
+		/// it past this one; otherwise this expression gets a buffer of its
+		/// own.
+		fn push(&mut self, piece: BaseBoolLinExp) {
+			if self.mult != 1 {
+				*self = Self::leaf(self.flatten());
 			}
-			let mut stack = Vec::new();
-			take_children(self, &mut stack);
-			while let Some(rc) = stack.pop() {
-				// A subtree still shared with another expression stays.
-				if let Ok(mut node) = Rc::try_unwrap(rc) {
-					take_children(&mut node, &mut stack);
-				}
+			if self.pieces.borrow().len() == self.len {
+				self.pieces.borrow_mut().push(piece);
+			} else {
+				let mut own = self.pieces.borrow()[..self.len].to_vec();
+				own.push(piece);
+				self.pieces = Rc::new(RefCell::new(own));
 			}
+			self.len += 1;
 		}
 	}
 
@@ -1450,19 +1421,15 @@ mod pindakaas {
 		}
 
 		fn __iadd__(&mut self, other: BoolLinArg) {
-			self.0 = LinNode::new(LinNodeKind::Add(
-				Rc::clone(&self.0),
-				other.as_bool_lin_exp().0,
-			));
+			self.push(other.as_bool_lin_exp().flatten());
 		}
 
 		fn __imul__(&mut self, other: i64) {
-			self.0 = LinNode::new(LinNodeKind::Scale(Rc::clone(&self.0), other));
+			self.mult *= other;
 		}
 
 		fn __isub__(&mut self, other: BoolLinArg) {
-			let neg = LinNode::new(LinNodeKind::Scale(other.as_bool_lin_exp().0, -1));
-			self.0 = LinNode::new(LinNodeKind::Add(Rc::clone(&self.0), neg));
+			self.push(-other.as_bool_lin_exp().flatten());
 		}
 
 		fn __le__(&self, other: i64) -> BoolLinCon {
@@ -1484,7 +1451,9 @@ mod pindakaas {
 		}
 
 		fn __neg__(&self) -> Self {
-			Self(LinNode::new(LinNodeKind::Scale(Rc::clone(&self.0), -1)))
+			let mut res = self.clone();
+			res.mult = -res.mult;
+			res
 		}
 
 		fn __radd__(&self, other: BoolLinArg) -> Self {
