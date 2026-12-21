@@ -15,7 +15,7 @@ name = "pindakaas"
 crate-type = ["cdylib"]
 
 [dependencies]
-itertools = "0.15"
+itertools = "0.16"
 pindakaas = { version = "0.7.0", path = "../pindakaas", features = ["kissat", "minisat"] }
 pyo3 = { version = "0.30.1", features = ["abi3-py39"] }
 
